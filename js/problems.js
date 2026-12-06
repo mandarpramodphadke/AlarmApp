@@ -723,11 +723,11 @@
     const a = normalize(answer, problem.lang);
     if (!a.body) return { ok: false, reason: 'empty' };
     const original = normalize(problem.code[problem.line - 1], problem.lang);
-    if (problem.indent && a.indent === 0) {
-      return { ok: false, reason: 'indent' };
-    }
     if (a.body === original.body && (!problem.indent || a.indent === original.indent)) {
       return { ok: false, reason: 'unchanged' };
+    }
+    if (problem.indent && a.indent === 0) {
+      return { ok: false, reason: 'indent' };
     }
     const matches = problem.accept.some((acc) => normalize(acc, problem.lang).body === a.body) ||
       (problem.pattern && new RegExp(problem.pattern).test(a.body));
@@ -753,7 +753,8 @@
       level,
       id: `${lang}:${level}:${index}`,
       title: lang === 'java' ? 'Fix the Java error' : 'Fix the Python error',
-      answerText: p.accept[0].trim(),
+      // Keep the leading spaces when the indentation itself is the fix.
+      answerText: p.indent ? p.accept[0] : p.accept[0].trim(),
     });
   }
 

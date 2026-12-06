@@ -5,7 +5,7 @@
   "description": "Alarm clock you switch off by solving multiplication or Java/Python error-fixing problems.",
   "scripts": {
     "start": "python3 -m http.server 8080",
-    "test": "node tests/verify-problems.js && node tests/e2e.js",
+    "test": "node tests/verify-problems.js && node tests/e2e.js && node tests/e2e-android-bridge.js",
     "test:problems": "node tests/verify-problems.js",
     "test:e2e": "node tests/e2e.js"
   }

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Brain Alarm</string>
+    <string name="channel_alarm">Ringing alarm</string>
+    <string name="channel_session">Wake-up session</string>
+    <string name="notif_ringing_title">⏰ Wake up!</string>
+    <string name="notif_ringing_text">Tap to open and solve the problems.</string>
+    <string name="notif_session_title">Alarm paused</string>
+    <string name="notif_session_text">Keep solving. It rings again if you stop typing or leave the app.</string>
+    <string name="no_escape">Solve the problems to turn off the alarm.</string>
+    <string name="need_exact">Please allow Brain Alarm to set alarms so it rings on time.</string>
+    <string name="need_fullscreen">Please allow full-screen notifications so the alarm shows over the lock screen.</string>
+</resources>

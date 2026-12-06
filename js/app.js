@@ -28,6 +28,10 @@
   };
   const STORE_KEY = 'brain-alarm-v1';
 
+  // Inside the Android app, window.AndroidAlarm is the native bridge (system alarm scheduling,
+  // alarm-volume ringtone, vibration). In a plain browser it is undefined and Web Audio is used.
+  const Native = window.AndroidAlarm || null;
+
   const $ = (id) => document.getElementById(id);
 
   // ------------------------------------------------------------- state
@@ -58,6 +62,7 @@
     reason: null,
 
     get ringing() { return this.timer !== null; },
+    native: false,
 
     unlock() {
       const AC = window.AudioContext || window.webkitAudioContext;
@@ -67,6 +72,7 @@
     },
 
     needsUnlock() {
+      if (Native) return false;
       return !this.ctx || this.ctx.state !== 'running';
     },
 
@@ -98,14 +104,26 @@
     start(reason) {
       this.reason = reason;
       if (this.ringing) return;
+      document.title = '⏰ Wake up! · Brain Alarm';
+      if (Native) {
+        Native.startRing(reason);
+        this.timer = 'native';
+        return;
+      }
       this.volume = 0.08;
       this.pattern();
       this.timer = setInterval(() => this.pattern(), 1200);
-      document.title = '⏰ Wake up! · Brain Alarm';
+    },
+
+    // The native side started ringing on its own (e.g. the user left the app mid-session).
+    adoptNative(reason) {
+      this.reason = reason;
+      this.timer = 'native';
     },
 
     stop() {
-      if (this.timer !== null) clearInterval(this.timer);
+      if (Native) Native.stopRing();
+      else if (this.timer !== null) clearInterval(this.timer);
       this.timer = null;
       this.reason = null;
       if (navigator.vibrate) navigator.vibrate(0);
@@ -240,13 +258,15 @@
     state.armed = true;
     state.nextFire = nextOccurrence(state.alarmTime, Date.now());
     save();
-    keepAwake(true);
+    if (Native) Native.schedule(state.alarmTime);
+    else keepAwake(true);
     renderSetup();
   }
 
   function disarm() {
     state.armed = false;
     save();
+    if (Native) Native.cancel();
     keepAwake(false);
     renderSetup();
   }
@@ -257,7 +277,8 @@
     state.solved = [];
     state.revealed = [];
     state.awaitingNext = false;
-    keepAwake(true);
+    if (Native) Native.setSessionActive(true);
+    else keepAwake(true);
     goWelcome('alarm');
   }
 
@@ -290,6 +311,7 @@
 
   function finish() {
     Siren.stop();
+    if (Native) Native.setSessionActive(false);
     $('idle-banner').classList.add('hidden');
     if (state.armed) state.nextFire = nextOccurrence(state.alarmTime, Date.now() + 60000);
     renderSummary();
@@ -485,7 +507,7 @@
     $('welcome-clock').textContent = clock;
 
     if (state.screen === 'setup') {
-      if (state.armed && now >= state.nextFire) {
+      if (state.armed && !Native && now >= state.nextFire) {
         state.nextFire = nextOccurrence(state.alarmTime, now + 60000);
         fire();
         return;
@@ -494,7 +516,7 @@
       $('sound-unlock').classList.toggle('hidden', !(state.armed && Siren.needsUnlock()));
     }
 
-    if (state.screen === 'done' && state.armed && now >= state.nextFire) {
+    if (state.screen === 'done' && state.armed && !Native && now >= state.nextFire) {
       state.nextFire = nextOccurrence(state.alarmTime, now + 60000);
       fire();
       return;
@@ -523,6 +545,7 @@
     load();
     $('idle-secs').textContent = String(Math.round(CONFIG.idleMs / 1000));
     if (state.armed) state.nextFire = nextOccurrence(state.alarmTime, Date.now());
+    if (state.armed && Native) Native.schedule(state.alarmTime); // keep native schedule in sync
     renderSetup();
 
     $('setup-form').addEventListener('submit', (e) => { e.preventDefault(); arm(); });
@@ -556,6 +579,19 @@
     get ringing() { return Siren.ringing; },
     get ringReason() { return Siren.reason; },
     fire,
+    // Called by the Android app on load/resume with the native alarm state.
+    syncNative(sessionActive, nativeRinging) {
+      if (sessionActive && (state.screen === 'setup' || state.screen === 'done')) {
+        fire(); // alarm went off (app was closed, or open on another screen)
+        return;
+      }
+      if (nativeRinging && !Siren.ringing && state.screen === 'solve') {
+        Siren.adoptNative('idle'); // typing silences it, like the 15-second re-ring
+        $('idle-banner').classList.remove('hidden');
+      } else if (nativeRinging && !Siren.ringing && state.screen === 'welcome') {
+        Siren.adoptNative('alarm');
+      }
+    },
   };
 
   init();

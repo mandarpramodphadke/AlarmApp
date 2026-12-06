@@ -4,8 +4,48 @@ An alarm clock you can only switch off by solving **3 problems**: either
 multiplication or fixing a Java/Python error. After each one you get an
 explanation.
 
-It's a plain web app (HTML + CSS + JavaScript, no build step), so it runs in any
-modern browser on a phone or computer.
+It runs as an **Android app** (`dist/BrainAlarm.apk`) or as a plain web app in
+any modern browser. Both use the same screens and problem logic.
+
+## Android app
+
+Install `dist/BrainAlarm.apk` on your phone (Android 8.0 or newer):
+
+1. Copy the APK to the phone (or download it from GitHub on the phone).
+2. Open it. Android will ask you to allow installing apps from that source
+   (your browser or file manager). Allow it, then tap **Install**.
+3. Open Brain Alarm and allow notifications when asked. This is what lets the
+   alarm appear over the lock screen.
+
+What the Android version adds over the browser version:
+
+- Rings at the set time **even when the app is closed or the phone is locked**
+  (it uses the system alarm clock, which also survives Doze and is restored
+  after a reboot).
+- Uses your phone's **alarm sound on the alarm volume**, and vibrates.
+- Shows the welcome screen **over the lock screen** and turns the screen on.
+- **No escaping:** during a wake-up session the Back button is blocked, and
+  leaving the app (Home button, switching apps, turning the screen off) makes
+  it ring again. Typing in the app silences it, as with the 15-second rule.
+- Keeps the screen on while you solve.
+
+The APK is signed with a debug key (fine for installing yourself, not for the
+Play Store). Building it again on another machine produces a different key, so
+to install such a build you'd first uninstall the old one.
+
+### Building the APK
+
+Needs JDK 17+, Gradle 8.9+ and the Android SDK (platform 34, build-tools 34):
+
+```bash
+cd android
+echo "sdk.dir=/path/to/android-sdk" > local.properties
+gradle assembleRelease
+```
+
+The APK is written to `android/app/build/outputs/apk/release/app-release.apk`.
+The build copies `index.html`, `css/` and `js/` from the repository root into
+the APK, so the web app stays the single source for the UI.
 
 ## How it works
 
@@ -38,7 +78,7 @@ error is shown, and the answer box starts with the broken line so you only have
 to correct it. Answers are compared ignoring spacing, phone "smart quotes",
 and (for Python) `'` vs `"`.
 
-## Running it
+## Running it in a browser
 
 Open `index.html` in a browser, or serve the folder:
 
@@ -63,6 +103,10 @@ npm test
   `javac` (Java 17+) and `python3` (3.10+). Each buggy snippet must fail, each
   accepted fix must work, and the answer checker must accept every fix and
   reject the broken line. It also checks the multiplication generator.
+- `tests/e2e-android-bridge.js` checks the page's side of the Android bridge
+  (scheduling, ringing, silencing, sessions) with a fake `AndroidAlarm`.
+- `cd android && gradle testDebugUnitTest` unit-tests the native alarm
+  scheduling (next occurrence, rollover to tomorrow, early delivery).
 - `tests/e2e.js` drives the whole flow in Chromium with Playwright, using
   shortened timers (`?idle=2&grace=8`): ringing, the 15 s re-ring, the 15 min
   return to the welcome screen, solving, wrong answers, and the scheduled alarm.
@@ -76,3 +120,6 @@ You can shorten the timers to try them yourself:
 - `css/style.css`: styling
 - `js/problems.js`: problem bank, multiplication generator, answer checking
 - `js/app.js`: alarm scheduling, timers, sound and UI
+- `android/`: the Android app (WebView host, `AlarmManager` scheduling, alarm
+  sound service, boot receiver)
+- `dist/BrainAlarm.apk`: the built Android app

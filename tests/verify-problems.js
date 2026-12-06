@@ -79,6 +79,8 @@ for (const lang of ['java', 'python']) {
       }
 
       checks++;
+      if (!P.check(p, p.answerText).ok) fail(`${label}: checker rejects the answer it displays "${p.answerText}"`);
+      checks++;
       if (P.check(p, p.code[p.line - 1]).ok) fail(`${label}: checker accepts the buggy line`);
       checks++;
       if (P.check(p, '').ok) fail(`${label}: checker accepts empty answer`);
