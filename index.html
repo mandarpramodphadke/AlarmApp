@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f1222">
+  <title>Brain Alarm</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <!-- ============================ SETUP ============================ -->
+  <section id="screen-setup" class="screen active" aria-labelledby="setup-title">
+    <header class="top">
+      <h1 id="setup-title">Brain Alarm</h1>
+      <p class="sub">Solve 3 problems to switch it off.</p>
+    </header>
+
+    <div class="clock" id="setup-clock" aria-live="off">--:--</div>
+
+    <form id="setup-form" class="card" autocomplete="off">
+      <label class="field">
+        <span class="label">Alarm time</span>
+        <input type="time" id="alarm-time" required value="07:00">
+      </label>
+
+      <fieldset class="field">
+        <legend class="label">Problems</legend>
+        <div class="choices" id="type-choices">
+          <label><input type="radio" name="type" value="math" checked><span>✖️ Multiplication</span></label>
+          <label><input type="radio" name="type" value="java"><span>☕ Java errors</span></label>
+          <label><input type="radio" name="type" value="python"><span>🐍 Python errors</span></label>
+          <label><input type="radio" name="type" value="mixed"><span>🎲 Mixed</span></label>
+        </div>
+      </fieldset>
+
+      <fieldset class="field">
+        <legend class="label">Difficulty</legend>
+        <div class="choices four" id="level-choices">
+          <label><input type="radio" name="level" value="beginner" checked><span>Beginner</span></label>
+          <label><input type="radio" name="level" value="intermediate"><span>Intermediate</span></label>
+          <label><input type="radio" name="level" value="expert"><span>Expert</span></label>
+          <label><input type="radio" name="level" value="super"><span>Super Expert</span></label>
+        </div>
+        <p class="note" id="level-note"></p>
+      </fieldset>
+
+      <div class="actions">
+        <button type="submit" class="btn primary" id="arm-btn">Set alarm</button>
+        <button type="button" class="btn ghost" id="test-btn">Ring now (test)</button>
+      </div>
+    </form>
+
+    <div class="card armed hidden" id="armed-card" role="status">
+      <p>⏰ Alarm set for <strong id="armed-time"></strong> <span id="armed-in"></span></p>
+      <p class="note">Keep this tab open and your device's volume up. The screen is kept awake where the browser allows it.</p>
+      <button type="button" class="btn ghost small" id="disarm-btn">Turn alarm off</button>
+    </div>
+
+    <p class="note center hidden" id="sound-unlock">🔈 Tap anywhere to enable the alarm sound.</p>
+  </section>
+
+  <!-- =========================== WELCOME =========================== -->
+  <section id="screen-welcome" class="screen ringing-bg" aria-labelledby="welcome-title">
+    <div class="welcome">
+      <div class="bell" aria-hidden="true">⏰</div>
+      <h1 id="welcome-title">Good morning!</h1>
+      <div class="clock big" id="welcome-clock">--:--</div>
+      <p class="welcome-msg" id="welcome-msg">Time to wake up. Solve 3 problems to turn off the alarm.</p>
+      <p class="progress-text" id="welcome-progress"></p>
+      <button type="button" class="btn primary huge" id="solve-btn">Solve problem</button>
+    </div>
+  </section>
+
+  <!-- ============================ SOLVE ============================ -->
+  <section id="screen-solve" class="screen" aria-labelledby="solve-title">
+    <div class="banner hidden" id="idle-banner" role="alert">
+      🔔 Alarm is ringing again: you stopped typing for <span id="idle-secs">15</span> seconds. Start typing to silence it.
+    </div>
+
+    <header class="solve-head">
+      <div class="dots" id="dots" aria-label="Progress"></div>
+      <div class="timers">
+        <div class="timer" title="Alarm rings again if you don't type for this long">
+          <span class="t-label">Typing timer</span>
+          <span class="t-val" id="idle-left">15s</span>
+          <div class="bar"><div class="fill" id="idle-fill"></div></div>
+        </div>
+        <div class="timer" title="Back to the wake-up screen if no problem is solved in this time">
+          <span class="t-label">Solve one within</span>
+          <span class="t-val" id="grace-left">15:00</span>
+          <div class="bar"><div class="fill warn" id="grace-fill"></div></div>
+        </div>
+      </div>
+    </header>
+
+    <article class="card problem" id="problem-card">
+      <div class="problem-meta">
+        <span class="tag" id="p-kind"></span>
+        <span class="tag level" id="p-level"></span>
+      </div>
+      <h2 id="solve-title"></h2>
+      <div id="p-body"></div>
+
+      <form id="answer-form" autocomplete="off">
+        <label class="label" for="answer" id="answer-label">Your answer</label>
+        <div class="answer-row">
+          <input id="answer" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+          <button type="submit" class="btn primary" id="submit-btn">Check</button>
+        </div>
+        <p class="feedback" id="feedback" role="status" aria-live="polite"></p>
+        <p class="hint hidden" id="hint"></p>
+      </form>
+
+      <div class="explain hidden" id="explain">
+        <h3 id="explain-title">✅ Correct!</h3>
+        <p class="answer-line" id="explain-answer"></p>
+        <p id="explain-text"></p>
+        <button type="button" class="btn primary" id="next-btn">Next problem</button>
+      </div>
+    </article>
+  </section>
+
+  <!-- ============================= DONE ============================ -->
+  <section id="screen-done" class="screen" aria-labelledby="done-title">
+    <header class="top">
+      <div class="bell calm" aria-hidden="true">☀️</div>
+      <h1 id="done-title">You're awake!</h1>
+      <p class="sub" id="done-sub"></p>
+    </header>
+    <div id="summary"></div>
+    <div class="actions center">
+      <button type="button" class="btn primary" id="home-btn">Back to alarm</button>
+    </div>
+  </section>
+
+  <script src="js/problems.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

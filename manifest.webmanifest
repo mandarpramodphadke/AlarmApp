@@ -1,0 +1,9 @@
+{
+  "name": "Brain Alarm",
+  "short_name": "Brain Alarm",
+  "description": "An alarm clock you switch off by solving multiplication or code-fixing problems.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0f1222",
+  "theme_color": "#0f1222"
+}
