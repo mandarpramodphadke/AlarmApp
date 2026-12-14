@@ -46,6 +46,7 @@
     deck: null,
     current: null,
     attempts: 0,
+    hintsShown: 0,
     solved: [],
     revealed: [],
     awaitingNext: false,
@@ -305,6 +306,7 @@
     state.lastProgress = now; // the 15-minute window starts (again) now
     show('solve');
     if (!state.current || state.awaitingNext) nextProblem();
+    else if (state.current.kind === 'code') Editor.refresh(); // keep their edits and hints
     else renderProblem();
     focusAnswer();
   }
@@ -350,80 +352,108 @@
 
   function renderProblem() {
     const p = state.current;
+    const isCode = p.kind === 'code';
+    const n = state.solved.length + 1;
     renderDots();
-    $('p-kind').textContent = p.kind === 'math' ? 'Multiplication' : p.lang === 'java' ? 'Java' : 'Python';
+    $('p-kind').textContent = isCode ? (p.lang === 'java' ? 'Java' : 'Python') : 'Multiplication';
     $('p-level').textContent = P.LEVEL_NAMES[p.level];
-    $('solve-title').textContent = p.kind === 'math'
-      ? `Problem ${state.solved.length + 1}: what is…`
-      : `Problem ${state.solved.length + 1}: fix line ${p.line}`;
+    $('solve-title').textContent = isCode
+      ? `Problem ${n}: fix the ${p.lang === 'java' ? 'Java' : 'Python'} code`
+      : `Problem ${n}: what is…`;
 
     const body = $('p-body');
     body.textContent = '';
-    const input = $('answer');
-    if (p.kind === 'math') {
-      body.appendChild(el('div', { class: 'math-q', text: `${p.question} = ?` }));
-      $('answer-label').textContent = 'Your answer';
-      input.setAttribute('inputmode', 'numeric');
-      input.classList.remove('mono');
-      input.value = '';
-      input.placeholder = 'Type the result';
-    } else {
-      body.appendChild(renderCode(p));
-      body.appendChild(el('p', { class: 'compiler', text: p.error }));
-      $('answer-label').textContent = `Type the corrected line ${p.line}`;
-      input.setAttribute('inputmode', 'text');
-      input.classList.add('mono');
-      input.value = p.code[p.line - 1]; // start from the broken line, edit it
-      input.placeholder = '';
+    body.appendChild(isCode
+      ? el('p', { class: 'compiler', text: p.error })
+      : el('div', { class: 'math-q', text: `${p.question} = ?` }));
+
+    $('math-answer').classList.toggle('hidden', isCode);
+    $('code-answer').classList.toggle('hidden', !isCode);
+    $('answer').value = '';
+    ['answer', 'submit-btn', 'code-submit-btn', 'reset-btn'].forEach((id) => { $(id).disabled = false; });
+    state.hintsShown = 0;
+    if (isCode) {
+      Editor.set(p.code.join('\n'), false);
+      renderHints();
     }
 
     $('feedback').textContent = '';
     $('feedback').className = 'feedback';
-    const hint = $('hint');
-    hint.textContent = '💡 ' + p.hint;
-    // Beginners get the hint up front; others after their first wrong attempt.
-    hint.classList.toggle('hidden', !(p.level === 'beginner' && p.kind === 'code'));
+    // Multiplication keeps its single tip, shown after a wrong answer.
+    $('hint').textContent = isCode ? '' : '💡 ' + p.hint;
+    $('hint').classList.add('hidden');
     $('answer-form').classList.remove('hidden');
     $('explain').classList.add('hidden');
-    $('submit-btn').disabled = false;
-    input.disabled = false;
+  }
+
+  // Code problems: 3 hints, revealed one at a time (what kind of error, where, what to change).
+  function renderHints() {
+    const p = state.current;
+    const list = $('hints');
+    list.textContent = '';
+    p.hints.slice(0, state.hintsShown).forEach((h) => list.appendChild(el('li', { text: h })));
+    const left = p.hints.length - state.hintsShown;
+    const btn = $('hint-btn');
+    btn.disabled = left === 0 || state.awaitingNext;
+    btn.textContent = left === 0 ? '💡 No more hints' : `💡 Hint ${state.hintsShown + 1} of ${p.hints.length}`;
+  }
+
+  function showHint() {
+    const p = state.current;
+    if (!p || p.kind !== 'code' || state.awaitingNext || state.hintsShown >= p.hints.length) return;
+    state.hintsShown++;
+    renderHints();
+  }
+
+  function resetCode() {
+    const p = state.current;
+    if (!p || p.kind !== 'code' || state.awaitingNext) return;
+    Editor.replaceAll(p.code.join('\n')); // undoable with Ctrl+Z
+    $('feedback').textContent = '';
+    $('feedback').className = 'feedback';
   }
 
   function focusAnswer() {
-    const input = $('answer');
-    if (input.disabled) { $('next-btn').focus(); return; }
-    input.focus();
-    // Put the cursor at the end so the broken line is easy to edit.
-    const len = input.value.length;
-    try { input.setSelectionRange(len, len); } catch (_) { /* numeric inputs */ }
+    if (state.awaitingNext) { $('next-btn').focus(); return; }
+    if (state.current.kind === 'code') Editor.focus();
+    else $('answer').focus();
   }
 
-  const WRONG_MSG = {
-    empty: 'Type an answer first.',
-    nan: 'Numbers only, please.',
-    unchanged: "That's still the broken line. Change something!",
-    indent: 'Close! Python also needs this line indented (add spaces in front).',
-    wrong: 'Not quite. Try again.',
-  };
+  function wrongMessage(r, p) {
+    const code = p.kind === 'code';
+    switch (r.reason) {
+      case 'empty': return code ? 'The editor is empty. Tap ↺ Reset to get the code back.' : 'Type an answer first.';
+      case 'nan': return 'Numbers only, please.';
+      case 'unchanged': return "That's still the broken code. Change something!";
+      case 'extra': return `You fixed the right line, but you also changed line${r.lines.length > 1 ? 's' : ''} ` +
+        `${r.lines.join(', ')}. Only one line needs to change. ↺ Reset starts over.`;
+      case 'indent': return 'Close! Check the indentation of the line you fixed.';
+      default: return code ? 'Not quite. The error is still there.' : 'Not quite. Try again.';
+    }
+  }
+
+  // These don't use up one of the tries.
+  const FREE_REASONS = ['empty', 'nan', 'unchanged', 'extra'];
 
   function submitAnswer() {
     if (state.awaitingNext) return;
     const p = state.current;
-    const answer = $('answer').value;
+    const answer = p.kind === 'code' ? Editor.value : $('answer').value;
     const result = P.check(p, answer);
     const fb = $('feedback');
 
     if (result.ok) {
-      state.solved.push({ problem: p, answer });
+      state.solved.push({ problem: p, answer, hintsUsed: state.hintsShown });
       state.lastProgress = Date.now();
       if (state.solved.length >= CONFIG.toSolve) { finish(); return; }
-      showExplanation(true, answer);
+      showExplanation(true);
       return;
     }
 
-    if (result.reason === 'empty' || result.reason === 'nan') {
-      fb.textContent = WRONG_MSG[result.reason];
-      fb.className = 'feedback bad';
+    fb.className = 'feedback bad';
+    if (FREE_REASONS.includes(result.reason)) {
+      fb.textContent = wrongMessage(result, p);
+      focusAnswer();
       return;
     }
 
@@ -431,23 +461,27 @@
     const left = CONFIG.maxAttempts - state.attempts;
     if (left <= 0) {
       state.revealed.push(p);
-      showExplanation(false, answer);
+      showExplanation(false);
       return;
     }
-    fb.textContent = `${WRONG_MSG[result.reason]} (${left} ${left === 1 ? 'try' : 'tries'} left before you get a new problem)`;
-    fb.className = 'feedback bad';
-    $('hint').classList.remove('hidden');
+    const stuck = p.kind === 'code' && state.hintsShown < p.hints.length ? ' Stuck? Try 💡 Hint.' : '';
+    fb.textContent = `${wrongMessage(result, p)} (${left} ${left === 1 ? 'try' : 'tries'} left before you get a new problem)${stuck}`;
+    if (p.kind === 'math') $('hint').classList.remove('hidden');
     focusAnswer();
   }
 
-  function showExplanation(correct, answer) {
+  function showExplanation(correct) {
     const p = state.current;
     state.awaitingNext = true;
     renderDots();
-    $('answer').disabled = true;
-    $('submit-btn').disabled = true;
+    ['answer', 'submit-btn', 'code-submit-btn', 'reset-btn'].forEach((id) => { $(id).disabled = true; });
     $('hint').classList.add('hidden');
     $('feedback').textContent = '';
+    if (p.kind === 'code') {
+      // Keep the user's working code on screen, or show the fixed program if they ran out of tries.
+      Editor.set(correct ? Editor.value : p.solution, true);
+      renderHints();
+    }
     $('explain-title').textContent = correct ? '✅ Correct!' : '❌ Out of tries. Here is the answer.';
     $('explain-answer').textContent = p.kind === 'math'
       ? `${p.question} = ${p.answerText}`
@@ -466,10 +500,11 @@
     $('done-sub').textContent = state.armed
       ? `Alarm switched off. It is set again for ${state.alarmTime} tomorrow.`
       : 'Alarm switched off.';
-    state.solved.forEach(({ problem: p }, i) => {
+    state.solved.forEach(({ problem: p, hintsUsed }, i) => {
+      const used = hintsUsed ? ` · ${hintsUsed} hint${hintsUsed > 1 ? 's' : ''} used` : '';
       const head = p.kind === 'math'
         ? `${i + 1}. ${p.question} = ${p.answerText}`
-        : `${i + 1}. ${p.lang === 'java' ? 'Java' : 'Python'}, line ${p.line}`;
+        : `${i + 1}. ${p.lang === 'java' ? 'Java' : 'Python'}, line ${p.line}${used}`;
       const children = [el('h3', { text: head })];
       if (p.kind === 'code') {
         children.push(renderCode(p));
@@ -479,6 +514,134 @@
       box.appendChild(el('article', { class: 'card summary-item' }, children));
     });
   }
+
+  // ------------------------------------------------------- code editor
+  // A plain <textarea> with a line-number gutter: Tab / Shift+Tab indent, Enter keeps the
+  // indentation (one level deeper after "{" or ":"), Ctrl/Cmd+Enter checks, Esc then Tab
+  // moves focus out. No dependencies, so it works offline inside the Android app.
+  const Editor = {
+    ta: null,
+    gutter: null,
+    escaped: false,
+
+    init() {
+      this.ta = $('code-editor');
+      this.gutter = $('gutter');
+      this.ta.addEventListener('input', () => this.refresh());
+      ['keyup', 'click', 'focus', 'blur', 'select'].forEach((ev) => this.ta.addEventListener(ev, () => this.markActive()));
+      this.ta.addEventListener('keydown', (e) => this.onKey(e));
+    },
+
+    get value() { return this.ta.value; },
+
+    set(text, readOnly) {
+      this.ta.value = text;
+      this.ta.readOnly = !!readOnly;
+      $('editor').classList.toggle('readonly', !!readOnly);
+      this.ta.setSelectionRange(0, 0);
+      this.ta.scrollLeft = 0;
+      this.refresh();
+    },
+
+    focus() {
+      this.ta.focus();
+      this.markActive();
+    },
+
+    refresh() {
+      const count = this.ta.value.split('\n').length;
+      if (this.gutter.childElementCount !== count) {
+        this.gutter.textContent = '';
+        for (let i = 1; i <= count; i++) this.gutter.appendChild(el('span', { text: String(i) }));
+      }
+      // Grow to fit every line, leaving room for a horizontal scrollbar on long lines.
+      this.ta.style.height = 'auto';
+      this.ta.style.height = (this.ta.scrollHeight + this.ta.offsetHeight - this.ta.clientHeight) + 'px';
+      this.markActive();
+    },
+
+    markActive() {
+      const focused = document.activeElement === this.ta;
+      const line = this.ta.value.slice(0, this.ta.selectionStart).split('\n').length;
+      Array.from(this.gutter.children).forEach((span, i) => span.classList.toggle('active', focused && i + 1 === line));
+    },
+
+    insert(text) {
+      const ta = this.ta;
+      ta.focus();
+      // execCommand keeps the undo history (Ctrl+Z); fall back where it isn't supported.
+      let done = false;
+      try { done = document.execCommand('insertText', false, text); } catch (_) { done = false; }
+      if (!done) {
+        ta.setRangeText(text, ta.selectionStart, ta.selectionEnd, 'end');
+        ta.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    },
+
+    replaceAll(text) {
+      this.ta.focus();
+      this.ta.setSelectionRange(0, this.ta.value.length);
+      this.insert(text);
+      this.ta.setSelectionRange(0, 0);
+      this.ta.scrollLeft = 0;
+      this.markActive();
+    },
+
+    // Indent (dir = 1) or dedent (dir = -1) every line touched by the selection.
+    indentLines(dir) {
+      const ta = this.ta;
+      const v = ta.value;
+      const selStart = ta.selectionStart;
+      const selEnd = ta.selectionEnd;
+      const start = selStart === 0 ? 0 : v.lastIndexOf('\n', selStart - 1) + 1;
+      const endFrom = selEnd > selStart && v[selEnd - 1] === '\n' ? selEnd - 1 : selEnd;
+      let end = v.indexOf('\n', endFrom);
+      if (end === -1) end = v.length;
+      const old = v.slice(start, end);
+      const block = old.split('\n')
+        .map((l) => (dir > 0 ? '    ' + l : l.replace(/^( {1,4}|\t)/, '')))
+        .join('\n');
+      if (block === old) return;
+      ta.setSelectionRange(start, end);
+      this.insert(block);
+      if (selStart === selEnd) {
+        const caret = Math.max(start, selStart + (block.length - old.length));
+        ta.setSelectionRange(caret, caret);
+      } else {
+        ta.setSelectionRange(start, start + block.length);
+      }
+      this.markActive();
+    },
+
+    onKey(e) {
+      const ta = this.ta;
+      if (ta.readOnly) return;
+      if (e.key === 'Escape') { this.escaped = true; return; }
+      const escaped = this.escaped;
+      this.escaped = false;
+
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+        e.preventDefault();
+        submitAnswer();
+        return;
+      }
+      if (e.key === 'Tab' && !escaped && !e.altKey && !e.ctrlKey && !e.metaKey) {
+        e.preventDefault();
+        const multiLine = ta.value.slice(ta.selectionStart, ta.selectionEnd).includes('\n');
+        if (e.shiftKey || multiLine) this.indentLines(e.shiftKey ? -1 : 1);
+        else this.insert('    ');
+        return;
+      }
+      if (e.key === 'Enter' && !e.shiftKey && !e.altKey && !e.isComposing) {
+        e.preventDefault();
+        const before = ta.value.slice(0, ta.selectionStart);
+        const current = before.slice(before.lastIndexOf('\n') + 1);
+        let indent = current.match(/^[ \t]*/)[0];
+        if (/[{:]\s*$/.test(current)) indent += '    ';
+        this.insert('\n' + indent);
+      }
+    },
+  };
 
   // -------------------------------------------------------- activity
   // Any typing (or tapping, for phone keyboards) on the problem screen
@@ -554,6 +717,9 @@
     $('disarm-btn').addEventListener('click', disarm);
     $('solve-btn').addEventListener('click', startSolving);
     $('answer-form').addEventListener('submit', (e) => { e.preventDefault(); submitAnswer(); });
+    Editor.init();
+    $('hint-btn').addEventListener('click', showHint);
+    $('reset-btn').addEventListener('click', resetCode);
     $('next-btn').addEventListener('click', () => { nextProblem(); focusAnswer(); });
     $('home-btn').addEventListener('click', () => { show('setup'); renderSetup(); });
 

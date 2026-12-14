@@ -103,11 +103,31 @@
       <div id="p-body"></div>
 
       <form id="answer-form" autocomplete="off">
-        <label class="label" for="answer" id="answer-label">Your answer</label>
-        <div class="answer-row">
-          <input id="answer" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
-          <button type="submit" class="btn primary" id="submit-btn">Check</button>
+        <!-- Multiplication: a single answer box -->
+        <div id="math-answer">
+          <label class="label" for="answer">Your answer</label>
+          <div class="answer-row">
+            <input id="answer" type="text" inputmode="numeric" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="Type the result">
+            <button type="submit" class="btn primary" id="submit-btn">Check</button>
+          </div>
         </div>
+
+        <!-- Code: edit the whole program -->
+        <div id="code-answer" class="hidden">
+          <label class="label" for="code-editor">Fix the code</label>
+          <div class="editor" id="editor">
+            <div class="gutter" id="gutter" aria-hidden="true"></div>
+            <textarea id="code-editor" wrap="off" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-describedby="editor-note"></textarea>
+          </div>
+          <p class="note editor-note" id="editor-note">Tab indents · Ctrl+Enter checks · Esc then Tab leaves the editor</p>
+          <div class="code-actions">
+            <button type="submit" class="btn primary" id="code-submit-btn">Check</button>
+            <button type="button" class="btn ghost" id="hint-btn">💡 Hint</button>
+            <button type="button" class="btn ghost" id="reset-btn" title="Put back the original code">↺ Reset</button>
+          </div>
+          <ol class="hints" id="hints" aria-live="polite"></ol>
+        </div>
+
         <p class="feedback" id="feedback" role="status" aria-live="polite"></p>
         <p class="hint hidden" id="hint"></p>
       </form>

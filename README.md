@@ -73,10 +73,27 @@ the APK, so the web app stays the single source for the UI.
 | Expert       | 2 digits × 2 digits          | checked exceptions, switch expressions, lambdas, walrus `:=`   |
 | Super Expert | 3 digits × 3 digits          | type erasure, records, pattern matching, async, dataclasses    |
 
-For code problems the broken line is highlighted, the compiler/interpreter
-error is shown, and the answer box starts with the broken line so you only have
-to correct it. Answers are compared ignoring spacing, phone "smart quotes",
-and (for Python) `'` vs `"`.
+### Code problems
+
+Code problems open the whole broken program in a small **code editor** with
+line numbers. The compiler/interpreter error is shown above it. Fix the code
+and press **Check**.
+
+- **Tab** / **Shift+Tab** indent and unindent (also several selected lines),
+  **Enter** keeps the indentation (one level deeper after `{` or `:`),
+  **Ctrl+Enter** checks. Press **Esc** then **Tab** to move out of the editor.
+- **↺ Reset** puts back the original code (Ctrl+Z undoes a reset).
+- **💡 Hint** reveals up to **3 hints**, one at a time: what kind of error it
+  is, which line it's on, then what to change.
+- Answers are compared ignoring formatting: spacing, line breaks in Java,
+  2- vs 4-space indentation in Python, phone "smart quotes", and `'` vs `"` in
+  Python. If you fix the right line but also changed another one, you're told
+  which line, and it doesn't use up a try. Nor does submitting the code
+  unchanged.
+- After 3 wrong tries the fixed program is shown with its explanation.
+
+Multiplication problems have a single answer box. They have no editor and no
+hint button, just one general tip after a wrong answer.
 
 ## Running it in a browser
 
@@ -101,15 +118,18 @@ npm test
 
 - `tests/verify-problems.js` compiles/runs **every** code problem with real
   `javac` (Java 17+) and `python3` (3.10+). Each buggy snippet must fail, each
-  accepted fix must work, and the answer checker must accept every fix and
-  reject the broken line. It also checks the multiplication generator.
+  accepted fix and alternative program must work, and the answer checker must
+  accept every fixed program and reject the broken one. Every problem must have
+  3 hints, the second naming the bug's line. It also checks the multiplication
+  generator.
 - `tests/e2e-android-bridge.js` checks the page's side of the Android bridge
   (scheduling, ringing, silencing, sessions) with a fake `AndroidAlarm`.
 - `cd android && gradle testDebugUnitTest` unit-tests the native alarm
   scheduling (next occurrence, rollover to tomorrow, early delivery).
 - `tests/e2e.js` drives the whole flow in Chromium with Playwright, using
   shortened timers (`?idle=2&grace=8`): ringing, the 15 s re-ring, the 15 min
-  return to the welcome screen, solving, wrong answers, and the scheduled alarm.
+  return to the welcome screen, solving, wrong answers, the code editor
+  (Tab, auto-indent, Reset, undo), hints, and the scheduled alarm.
 
 You can shorten the timers to try them yourself:
 `index.html?idle=5&grace=30` (seconds).

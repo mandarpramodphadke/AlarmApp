@@ -2,8 +2,9 @@
 /*
  * Verifies the problem bank against real compilers:
  *   - the buggy snippet must FAIL (javac error / python non-zero exit)
- *   - the snippet with each accepted fix must SUCCEED
- *   - the answer checker accepts every fix and rejects the buggy line
+ *   - the snippet with each accepted fix, and each alternative program, must SUCCEED
+ *   - the answer checker accepts every fixed program and rejects the broken one
+ *   - every problem has 3 hints, and the second one names the bug's line
  * Also sanity-checks the multiplication generator.
  *
  * Usage: node tests/verify-problems.js   (needs javac + python3 on PATH)
@@ -22,15 +23,6 @@ let checks = 0;
 function fail(msg) {
   failures++;
   console.error('  FAIL ' + msg);
-}
-
-function withLine(problem, replacement) {
-  const lines = problem.code.slice();
-  const original = lines[problem.line - 1];
-  const indent = original.match(/^\s*/)[0];
-  // Fixes for indentation bugs carry their own indent; others reuse the original one.
-  lines[problem.line - 1] = problem.indent ? replacement : indent + replacement.trim();
-  return lines;
 }
 
 function javaSource(problem, lines) {
@@ -70,41 +62,73 @@ for (const lang of ['java', 'python']) {
       const buggy = run(p, p.code);
       if (buggy.ok) fail(`${label}: buggy code unexpectedly works`);
 
-      for (const fix of p.accept) {
+      const programs = p.accept.map((fix) => ({ name: `fix "${fix.trim()}"`, lines: P.solutionLines(p, fix) }))
+        .concat((p.alternatives || []).map((lines, k) => ({ name: `alternative #${k}`, lines })));
+      for (const { name, lines } of programs) {
         checks++;
-        const fixed = run(p, withLine(p, fix));
-        if (!fixed.ok) fail(`${label}: fix "${fix.trim()}" does not work:\n${fixed.out.trim().split('\n').slice(0, 4).join('\n')}`);
+        const fixed = run(p, lines);
+        if (!fixed.ok) fail(`${label}: ${name} does not work:\n${fixed.out.trim().split('\n').slice(0, 4).join('\n')}`);
         checks++;
-        if (!P.check(p, fix).ok) fail(`${label}: checker rejects accepted fix "${fix}"`);
+        const r = P.check(p, lines.join('\n'));
+        if (!r.ok) fail(`${label}: checker rejects ${name} (${r.reason})`);
       }
 
       checks++;
-      if (!P.check(p, p.answerText).ok) fail(`${label}: checker rejects the answer it displays "${p.answerText}"`);
+      if (!P.check(p, p.solution).ok) fail(`${label}: checker rejects the solution it displays`);
       checks++;
-      if (P.check(p, p.code[p.line - 1]).ok) fail(`${label}: checker accepts the buggy line`);
+      const unchanged = P.check(p, p.code.join('\n'));
+      if (unchanged.ok || unchanged.reason !== 'unchanged') fail(`${label}: broken program not reported as unchanged`);
       checks++;
       if (P.check(p, '').ok) fail(`${label}: checker accepts empty answer`);
-      if (!p.explain || !p.hint || !p.error) fail(`${label}: missing explain/hint/error`);
+      checks++;
+      const strayLine = p.code.findIndex((l, k) => k + 1 !== p.line && l.trim());
+      const stray = p.code.slice();
+      stray[strayLine] += ' zz';
+      const strayResult = P.check(p, stray.join('\n'));
+      if (strayResult.reason !== 'wrong') fail(`${label}: editing only line ${strayLine + 1} gives "${strayResult.reason}", expected "wrong"`);
+      if (!p.explain || !p.error) fail(`${label}: missing explain/error`);
+
+      checks++;
+      const hints = p.hints || [];
+      if (hints.length !== 3 || hints.some((h) => !h || h.length < 10)) fail(`${label}: needs exactly 3 hints`);
+      else if (!new RegExp(`\\bline ${p.line}\\b`, 'i').test(hints[1])) fail(`${label}: hint 2 doesn't name line ${p.line}: ${hints[1]}`);
+      else if (new Set(hints).size !== 3) fail(`${label}: duplicate hints`);
+      if (p.hint) fail(`${label}: old single "hint" field left over`);
     });
     console.log(`ok ${lang}/${level}: ${bank.length} problems`);
   }
 }
 
-// Checker tolerance: spacing, smart quotes, single quotes in Python.
+// Checker tolerance and feedback on whole edited programs.
+const code = (lang, level, i) => P.codeProblem(lang, level, i);
+const withFix = (p, fix) => P.solutionLines(p, fix).join('\n');
 const tolerance = [
-  [P.codeProblem('java', 'intermediate', 0), 'for(int i=0;i<3;i++){', true],
-  [P.codeProblem('python', 'beginner', 0), 'print(“Good morning, ” + name)', true],
-  [P.codeProblem('python', 'beginner', 3), "city = 'Paris'", true],
-  [P.codeProblem('python', 'intermediate', 0), 'return n * n', false], // needs indent
-  [P.codeProblem('python', 'intermediate', 0), '  return n*n', true],
-  [P.codeProblem('python', 'intermediate', 3), 'def alarm(hour, minute=0, label="Run"):', true],
-  [P.codeProblem('python', 'expert', 5), 'x = 5 if y > 3 else None', true],
-  [P.codeProblem('python', 'super', 3), 'case [first, *others]:', true],
-  [P.codeProblem('java', 'beginner', 0), 'System.out.println(greeting);;x', false],
+  // [problem, edited program, expected reason]
+  [code('java', 'intermediate', 0), 'for(int i=0;i<3;i++){\nSystem.out.println("Snooze "+i);}', 'ok'],        // reformatted
+  [code('java', 'intermediate', 0), 'for (int i = 0; i < 3; i++)\n{\n    System.out.println("Snooze " + i);\n}', 'ok'],
+  [code('java', 'expert', 1), 'public static void pause() {\n  try { Thread.sleep(1000); }\n  catch (InterruptedException e) {}\n}', 'ok'],
+  [code('python', 'beginner', 0), 'name = “Sam”\nprint(“Good morning, ” + name)', 'ok'],                // smart quotes
+  [code('python', 'beginner', 3), "city = 'Paris'\nprint(city)", 'ok'],
+  [code('python', 'intermediate', 0), 'def square(n):\n  return n*n\nprint(square(4))', 'ok'],                         // 2-space indent
+  [code('python', 'intermediate', 3), withFix(code('python', 'intermediate', 3), 'def alarm(hour, minute=0, label="Run"):'), 'ok'],
+  [code('python', 'expert', 5), withFix(code('python', 'expert', 5), 'x = 5 if y > 3 else None'), 'ok'],
+  [code('python', 'super', 3), withFix(code('python', 'super', 3), 'case [first, *others]:'), 'ok'],
+  [code('python', 'expert', 6), code('python', 'expert', 6).solution.replace('        super()', 'super()'), 'indent'],
+  [code('java', 'beginner', 0), 'String greeting = "Hi";\nSystem.out.println(greeting);', 'extra'],
+  [code('java', 'beginner', 0), 'String greeting = "Hi";\nSystem.out.println(greeting)', 'wrong'],
+  [code('java', 'beginner', 0), 'System.out.println(greeting);', 'wrong'],
+  [code('python', 'beginner', 1), 'hour = 6\n\n\nif hour < 7\n    print("Too early!")\n', 'unchanged'],            // blank lines only
+  [code('python', 'intermediate', 0), 'def square(n):\nreturn n * n\n\nprint(square(4)) qq', 'wrong'],          // indent not fixed + other edit
+  [code('python', 'beginner', 1), 'hour = 6\nif hour < 7:\nprint("Too early!")', 'extra'],                        // fixed, but also broke line 3's indent
 ];
 for (const [p, answer, expected] of tolerance) {
   checks++;
-  if (P.check(p, answer).ok !== expected) fail(`tolerance: ${p.id} "${answer}" expected ${expected}`);
+  const r = P.check(p, answer);
+  if (r.reason !== expected) fail(`tolerance: ${p.id} expected ${expected}, got ${r.reason}:\n${answer}`);
+}
+checks++;
+if (JSON.stringify(P.check(code('java', 'beginner', 0), 'String greeting = "Hi";\nSystem.out.println(greeting);').lines) !== '[1]') {
+  fail('tolerance: "extra" should list line 1');
 }
 console.log('ok checker tolerance');
 
