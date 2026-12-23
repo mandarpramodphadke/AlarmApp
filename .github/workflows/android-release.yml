@@ -1,0 +1,65 @@
+# Builds the signed Android App Bundle (.aab) to upload to Google Play.
+# Run it from the Actions tab ("Run workflow"), or push a tag such as v1.2.
+#
+# One-time setup, in GitHub: Settings > Secrets and variables > Actions > New repository secret
+#   UPLOAD_KEYSTORE_BASE64    the upload key file, base64-encoded (scripts/create-upload-key.sh prints how)
+#   UPLOAD_KEYSTORE_PASSWORD  its password
+#   UPLOAD_KEY_ALIAS          its alias ("upload" if you used the script)
+name: Android release bundle
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Check the problem bank (every fix compiles / runs)
+        run: node tests/verify-problems.js
+
+      - name: Install Android SDK platform 36
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "build-tools;36.0.0" > /dev/null
+
+      - name: Restore the upload key
+        env:
+          UPLOAD_KEYSTORE_BASE64: ${{ secrets.UPLOAD_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$UPLOAD_KEYSTORE_BASE64" ]; then
+            echo "::error::Secret UPLOAD_KEYSTORE_BASE64 is not set (see the comment at the top of this workflow)."
+            exit 1
+          fi
+          echo "$UPLOAD_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+
+      - name: Unit tests and signed bundle
+        working-directory: android
+        env:
+          UPLOAD_KEYSTORE_FILE: ${{ runner.temp }}/upload.jks
+          UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.UPLOAD_KEYSTORE_PASSWORD }}
+          UPLOAD_KEY_ALIAS: ${{ secrets.UPLOAD_KEY_ALIAS }}
+          UPLOAD_KEY_PASSWORD: ${{ secrets.UPLOAD_KEYSTORE_PASSWORD }}
+        run: ./gradlew --no-daemon testDebugUnitTest bundleRelease
+
+      - name: Remove the upload key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/upload.jks"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: brain-alarm-aab
+          path: android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error

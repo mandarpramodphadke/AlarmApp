@@ -709,6 +709,10 @@
     $('idle-secs').textContent = String(Math.round(CONFIG.idleMs / 1000));
     if (state.armed) state.nextFire = nextOccurrence(state.alarmTime, Date.now());
     if (state.armed && Native) Native.schedule(state.alarmTime); // keep native schedule in sync
+    if (Native) {
+      $('armed-note').textContent =
+        'It rings even if the app is closed or the phone is locked or restarted. Keep the alarm volume up.';
+    }
     renderSetup();
 
     $('setup-form').addEventListener('submit', (e) => { e.preventDefault(); arm(); });

@@ -3,3 +3,8 @@ build/
 app/build/
 local.properties
 *.apk
+# Release signing: never commit the upload key or its passwords
+keystore.properties
+*.jks
+*.keystore
+*.p12

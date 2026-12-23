@@ -206,9 +206,12 @@ public class AlarmService extends Service {
                     .setContentText(getString(R.string.notif_session_text));
         }
         Notification n = b.build();
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
+        if (Build.VERSION.SDK_INT >= 34) {
+            // "systemExempted" is the type Android 14+ reserves for alarm clock apps that hold
+            // USE_EXACT_ALARM (granted at install on Android 13+), as this app does.
+            startForeground(NOTIF_ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED);
         } else {
+            // Before Android 14 the type is not checked for this use; the manifest's type applies.
             startForeground(NOTIF_ID, n);
         }
     }

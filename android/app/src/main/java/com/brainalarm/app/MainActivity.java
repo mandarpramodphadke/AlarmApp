@@ -6,18 +6,25 @@ import android.app.Activity;
 import android.app.NotificationManager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowInsets;
 import android.view.WindowManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
 import android.widget.Toast;
+import android.window.OnBackInvokedCallback;
+import android.window.OnBackInvokedDispatcher;
 
 /**
  * Hosts the alarm UI (assets/www, the same web app as in the repository root) in a WebView
@@ -29,6 +36,8 @@ public class MainActivity extends Activity {
     private WebView web;
     private boolean pageLoaded = false;
     private final Handler main = new Handler(Looper.getMainLooper());
+    /** The OnBackInvokedCallback that blocks Back while a session runs (Android 13+), or null. */
+    private Object backLock;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -52,7 +61,12 @@ public class MainActivity extends Activity {
                 syncJs();
             }
         });
-        setContentView(web);
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(0xFF0F1222);
+        root.addView(web, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        fitBetweenSystemBars(root);
+        setContentView(root);
         web.loadUrl("file:///android_asset/www/index.html");
 
         askNotificationPermission();
@@ -63,12 +77,14 @@ public class MainActivity extends Activity {
         super.onNewIntent(intent);
         setIntent(intent);
         showOverLockScreen();
+        updateBackLock(AlarmService.sessionActive);
         syncJs();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
+        updateBackLock(AlarmService.sessionActive);
         syncJs();
     }
 
@@ -81,14 +97,59 @@ public class MainActivity extends Activity {
         }
     }
 
+    /**
+     * Back before Android 13, where this is still called. From Android 13 on the manifest opts in
+     * to OnBackInvokedCallback (enableOnBackInvokedCallback) and updateBackLock() handles Back.
+     */
     @Override
     @SuppressWarnings("deprecation")
+    @SuppressLint("GestureBackNavigation")
     public void onBackPressed() {
         if (AlarmService.sessionActive) {
-            Toast.makeText(this, R.string.no_escape, Toast.LENGTH_SHORT).show();
+            warnNoEscape();
             return;
         }
         super.onBackPressed();
+    }
+
+    /**
+     * Blocks Back while a wake-up session runs. Android 13+ uses predictive back (and Android 16
+     * no longer calls onBackPressed() at all), so a callback is registered only for the session:
+     * outside it, Back keeps the system's normal animation and behaviour.
+     */
+    private void updateBackLock(boolean locked) {
+        if (Build.VERSION.SDK_INT < 33) return;
+        OnBackInvokedDispatcher dispatcher = getOnBackInvokedDispatcher();
+        if (locked && backLock == null) {
+            OnBackInvokedCallback callback = this::warnNoEscape;
+            dispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, callback);
+            backLock = callback;
+        } else if (!locked && backLock != null) {
+            dispatcher.unregisterOnBackInvokedCallback((OnBackInvokedCallback) backLock);
+            backLock = null;
+        }
+    }
+
+    private void warnNoEscape() {
+        Toast.makeText(this, R.string.no_escape, Toast.LENGTH_SHORT).show();
+    }
+
+    /**
+     * Android 15+ draws apps edge to edge, behind the status and navigation bars, and Android 16
+     * removed the opt-out. Pad the page by the system bars, the camera cutout and the on-screen
+     * keyboard, so nothing is hidden and the code editor stays above the keyboard. The same
+     * handling is used from Android 11; older versions lay the app out between the bars.
+     */
+    @SuppressWarnings("deprecation") // setDecorFitsSystemWindows: a no-op on Android 15+, needed on 11-14
+    private void fitBetweenSystemBars(View root) {
+        if (Build.VERSION.SDK_INT < 30) return;
+        getWindow().setDecorFitsSystemWindows(false);
+        root.setOnApplyWindowInsetsListener((v, insets) -> {
+            Insets bars = insets.getInsets(WindowInsets.Type.systemBars()
+                    | WindowInsets.Type.displayCutout() | WindowInsets.Type.ime());
+            v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
+            return WindowInsets.CONSUMED;
+        });
     }
 
     /** Tells the page about the native alarm state (alarm fired / still ringing). */
@@ -157,6 +218,7 @@ public class MainActivity extends Activity {
         public void setSessionActive(boolean active) {
             main.post(() -> {
                 keepScreenOn(active);
+                updateBackLock(active);
                 if (active) {
                     if (!AlarmService.sessionActive) AlarmService.startSession(MainActivity.this, false);
                 } else {

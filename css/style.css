@@ -15,10 +15,10 @@
 
 * { box-sizing: border-box; }
 
+html { background: var(--bg); } /* body stays transparent so the ringing flash can fill the page */
 html, body {
   margin: 0;
   min-height: 100%;
-  background: var(--bg);
   color: var(--text);
   font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
 }
@@ -122,6 +122,12 @@ input:focus-visible, button:focus-visible, .choices label:focus-within {
 .progress-text { color: var(--muted); }
 @media (prefers-reduced-motion: reduce) {
   .bell, .ringing-bg.active { animation: none; }
+}
+/* Where :has() works, flash the whole page instead of just the welcome box. */
+@supports selector(:has(*)) {
+  .ringing-bg.active { animation: none; }
+  html:has(.ringing-bg.active) { animation: flash 1s steps(2, end) infinite; }
+  @media (prefers-reduced-motion: reduce) { html:has(.ringing-bg.active) { animation: none; } }
 }
 
 /* ---------- solve ---------- */

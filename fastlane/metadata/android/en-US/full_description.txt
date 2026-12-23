@@ -1,0 +1,31 @@
+Can't stop hitting snooze? Brain Alarm only goes quiet once your brain is awake.
+
+When the alarm rings you see a welcome screen. Tap "Solve problem" to silence it, then solve 3 problems to switch it off for the day. Pick the kind of problem you like:
+
+• Multiplication: quick mental math, from times tables to multi-digit numbers.
+• Java errors: find and fix the error in a short Java program.
+• Python errors: fix missing colons, bad indentation, unclosed brackets and more.
+• Mixed: a bit of everything.
+
+FOUR DIFFICULTY LEVELS
+Beginner, Intermediate, Expert and Super Expert: from easy warm-ups to problems that take real thought.
+
+LEARN WHILE YOU WAKE UP
+• Every problem ends with a short explanation of the answer.
+• Code problems open in a multi-line code editor with line numbers, Tab indenting and auto-indent.
+• Stuck? Each code problem has 3 hints that reveal a little more each time.
+• After 3 wrong tries the answer is shown and explained, so you can always finish.
+
+NO FALLING BACK ASLEEP
+• Stop typing for 15 seconds and the alarm rings again.
+• Typing random keys doesn't help: if nothing is solved for 15 minutes, the alarm starts over with the welcome screen.
+• Leaving the app before you finish makes it ring again.
+
+RELIABLE
+• Uses your phone's alarm sound and alarm volume, and vibrates.
+• Shows over the lock screen and still rings after the phone restarts.
+
+PRIVATE BY DESIGN
+No ads, no account and no internet access: the app has no internet permission at all. Nothing you do leaves your phone.
+
+Java is a registered trademark of Oracle and/or its affiliates. "Python" is a registered trademark of the Python Software Foundation. Brain Alarm is an independent app and is not affiliated with or endorsed by Oracle or the Python Software Foundation.

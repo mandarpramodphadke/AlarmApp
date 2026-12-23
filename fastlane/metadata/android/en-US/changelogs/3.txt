@@ -1,0 +1,4 @@
+First release on Google Play.
+• Solve 3 multiplication, Java or Python problems to switch off the alarm
+• Code editor with line numbers and auto-indent, plus 3 hints for each code problem
+• Four difficulty levels, from Beginner to Super Expert

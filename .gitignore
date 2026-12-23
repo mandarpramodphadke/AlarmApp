@@ -1,2 +1,4 @@
 node_modules/
 *.png
+# ...except the Google Play store graphics
+!fastlane/metadata/**/*.png

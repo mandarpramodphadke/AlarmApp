@@ -2,23 +2,52 @@ plugins {
     id 'com.android.application'
 }
 
+// ---------------------------------------------------------------- release signing
+// Google Play needs the bundle signed with YOUR upload key (Play App Signing then re-signs it
+// for users). The key is never committed: put its details in android/keystore.properties
+// (see keystore.properties.example) or in these environment variables (used by CI):
+//   UPLOAD_KEYSTORE_FILE, UPLOAD_KEYSTORE_PASSWORD, UPLOAD_KEY_ALIAS, UPLOAD_KEY_PASSWORD
+def keystoreProps = new Properties()
+def keystorePropsFile = rootProject.file('keystore.properties')
+if (keystorePropsFile.exists()) {
+    keystorePropsFile.withInputStream { keystoreProps.load(it) }
+}
+def signingValue = { String prop, String env -> keystoreProps.getProperty(prop) ?: System.getenv(env) }
+def uploadStoreFile = signingValue('storeFile', 'UPLOAD_KEYSTORE_FILE')
+def hasUploadKey = uploadStoreFile && signingValue('storePassword', 'UPLOAD_KEYSTORE_PASSWORD') &&
+        signingValue('keyAlias', 'UPLOAD_KEY_ALIAS') && signingValue('keyPassword', 'UPLOAD_KEY_PASSWORD')
+
 android {
     namespace 'com.brainalarm.app'
-    compileSdk 34
+    compileSdk 36
+    buildToolsVersion '36.0.0'
 
     defaultConfig {
+        // The application ID is permanent once the app is uploaded to Google Play.
         applicationId 'com.brainalarm.app'
         minSdk 26
-        targetSdk 34
-        versionCode 2
-        versionName '1.1'
+        targetSdk 36
+        versionCode 3       // must go up by at least 1 for every upload to Play
+        versionName '1.2'
+    }
+
+    signingConfigs {
+        if (hasUploadKey) {
+            upload {
+                storeFile rootProject.file(uploadStoreFile)
+                storePassword signingValue('storePassword', 'UPLOAD_KEYSTORE_PASSWORD')
+                keyAlias signingValue('keyAlias', 'UPLOAD_KEY_ALIAS')
+                keyPassword signingValue('keyPassword', 'UPLOAD_KEY_PASSWORD')
+            }
+        }
     }
 
     buildTypes {
         release {
             minifyEnabled false
-            // Signed with the debug key so the APK installs directly (sideloading).
-            signingConfig signingConfigs.debug
+            // With an upload key: signed for Google Play. Without one: signed with the debug key,
+            // which is fine for sideloading the APK but is rejected by Play (see the check below).
+            signingConfig hasUploadKey ? signingConfigs.upload : signingConfigs.debug
         }
     }
 
@@ -29,6 +58,15 @@ android {
 
     sourceSets {
         main.assets.srcDirs += layout.buildDirectory.dir('generated/webassets')
+    }
+}
+
+// A bundle (.aab) is only ever built to upload to Google Play, so refuse to build one
+// signed with the debug key: Play would reject it anyway, after a confusing upload.
+gradle.taskGraph.whenReady { graph ->
+    if (!hasUploadKey && graph.allTasks.any { it.name == 'bundleRelease' }) {
+        throw new GradleException('No upload key configured. Create one with scripts/create-upload-key.sh, ' +
+                'then fill in android/keystore.properties (see keystore.properties.example). See PLAY_STORE.md.')
     }
 }
 

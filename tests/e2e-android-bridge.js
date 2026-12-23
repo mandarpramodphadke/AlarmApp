@@ -43,6 +43,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   let c = await calls();
   expect(has(c, 'schedule', '06:45'), 'Set alarm calls native schedule("06:45")');
   expect(!(await page.isVisible('#sound-unlock')), 'no "tap to enable sound" note inside the app');
+  const note = await page.textContent('#armed-note');
+  expect(!/tab/i.test(note) && /closed|locked/.test(note), 'armed note talks about the app, not a browser tab');
 
   // The page must not fire by itself in the app (AlarmManager does).
   await page.evaluate(() => { brainAlarm.state.nextFire = Date.now() - 1000; });

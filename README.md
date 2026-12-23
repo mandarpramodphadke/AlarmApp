@@ -31,19 +31,31 @@ What the Android version adds over the browser version:
 
 The APK is signed with a debug key (fine for installing yourself, not for the
 Play Store). Building it again on another machine produces a different key, so
-to install such a build you'd first uninstall the old one.
+to install such a build you'd first uninstall the old one. The same applies when
+you switch to the Google Play version.
 
-### Building the APK
+### Google Play
 
-Needs JDK 17+, Gradle 8.9+ and the Android SDK (platform 34, build-tools 34):
+See **[PLAY_STORE.md](PLAY_STORE.md)** for every step: upload key, signed
+bundle, store listing (`fastlane/metadata/`), privacy policy
+([PRIVACY.md](PRIVACY.md)), Play Console declarations, and the internal,
+closed and production tracks. [docs/IP-REVIEW.md](docs/IP-REVIEW.md) covers
+copyright, trademarks and IP.
+
+### Building
+
+Needs JDK 17+ and the Android SDK (platform 36, build-tools 36). The Gradle
+wrapper downloads Gradle itself:
 
 ```bash
 cd android
 echo "sdk.dir=/path/to/android-sdk" > local.properties
-gradle assembleRelease
+./gradlew assembleRelease    # APK to sideload (debug-signed unless an upload key is set up)
+./gradlew bundleRelease      # .aab for Google Play (needs your upload key, see PLAY_STORE.md)
 ```
 
-The APK is written to `android/app/build/outputs/apk/release/app-release.apk`.
+The APK is written to `android/app/build/outputs/apk/release/app-release.apk`,
+the bundle to `android/app/build/outputs/bundle/release/app-release.aab`.
 The build copies `index.html`, `css/` and `js/` from the repository root into
 the APK, so the web app stays the single source for the UI.
 
@@ -124,7 +136,7 @@ npm test
   generator.
 - `tests/e2e-android-bridge.js` checks the page's side of the Android bridge
   (scheduling, ringing, silencing, sessions) with a fake `AndroidAlarm`.
-- `cd android && gradle testDebugUnitTest` unit-tests the native alarm
+- `cd android && ./gradlew testDebugUnitTest` unit-tests the native alarm
   scheduling (next occurrence, rollover to tomorrow, early delivery).
 - `tests/e2e.js` drives the whole flow in Chromium with Playwright, using
   shortened timers (`?idle=2&grace=8`): ringing, the 15 s re-ring, the 15 min
@@ -142,4 +154,9 @@ You can shorten the timers to try them yourself:
 - `js/app.js`: alarm scheduling, timers, sound and UI
 - `android/`: the Android app (WebView host, `AlarmManager` scheduling, alarm
   sound service, boot receiver)
-- `dist/BrainAlarm.apk`: the built Android app
+- `dist/BrainAlarm.apk`: the built Android app (debug-signed, for sideloading)
+- `PLAY_STORE.md`, `PRIVACY.md`, `docs/`: Google Play guide, privacy policy, IP review
+- `fastlane/metadata/android/en-US/`: Play store listing text, icon, feature graphic, screenshots
+- `scripts/create-upload-key.sh`: creates the Play upload key;
+  `scripts/make-store-assets.js`: renders the store graphics from the app
+- `.github/workflows/android-release.yml`: builds the signed bundle on GitHub
